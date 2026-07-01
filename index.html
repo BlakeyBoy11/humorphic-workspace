@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AWS Humorphic Workspace</title>
+    <style>
+        :root {
+            --bg-dark: #0f111a;
+            --panel-bg: #1a1d27;
+            --border: #2d3142;
+            --text-main: #e2e4e9;
+            --text-muted: #8b92a5;
+            --aws-orange: #ff9900;
+            --ai-blue: #6366f1;
+            --human-green: #10b981;
+            --alert-red: #ef4444;
+            
+            /* Architectural Colors */
+            --vpc-bg: rgba(45, 49, 66, 0.2);
+            --vpc-border: #4b5563;
+            --pub-subnet: rgba(16, 185, 129, 0.05);
+            --priv-subnet: rgba(99, 102, 241, 0.05);
+        }
+
+        body {
+            margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-dark); color: var(--text-main); display: flex; height: 100vh; overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar { width: 60px; background-color: var(--panel-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding-top: 20px; z-index: 10; }
+        .sidebar-icon { width: 32px; height: 32px; background-color: var(--border); border-radius: 8px; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; font-weight: bold; color: var(--text-muted); cursor: pointer; }
+        .sidebar-icon.active { background-color: var(--aws-orange); color: #fff; }
+
+        /* Canvas Area (Cleaned Architecture) */
+        .canvas-container { flex: 1; display: flex; flex-direction: column; position: relative; background-image: radial-gradient(circle at 2px 2px, var(--border) 1px, transparent 0); background-size: 32px 32px; overflow: auto; }
+        .canvas-header { padding: 16px 24px; border-bottom: 1px solid var(--border); background-color: rgba(26, 29, 39, 0.9); backdrop-filter: blur(8px); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
+        .canvas-header h2 { margin: 0; font-size: 16px; font-weight: 600; }
+        
+        .architecture-graph { position: relative; width: 800px; height: 600px; margin: 40px auto; }
+        
+        /* Topology Boundaries */
+        .boundary { position: absolute; border-radius: 8px; padding: 16px; z-index: 0; border: 1px dashed; }
+        .boundary-label { position: absolute; top: -10px; left: 16px; background: var(--bg-dark); padding: 0 8px; font-size: 11px; color: var(--text-muted); font-weight: bold; text-transform: uppercase; }
+        .vpc-box { top: 80px; left: 50px; width: 700px; height: 480px; border-color: var(--vpc-border); background: var(--vpc-bg); }
+        .public-subnet { top: 130px; left: 80px; width: 220px; height: 400px; border-color: rgba(16, 185, 129, 0.3); background: var(--pub-subnet); }
+        .private-subnet { top: 130px; left: 330px; width: 390px; height: 400px; border-color: rgba(99, 102, 241, 0.3); background: var(--priv-subnet); }
+
+        /* Edges */
+        .edge-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+        .edge-path { fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 4; animation: dash 20s linear infinite; }
+        .edge-path.alert-path { stroke: var(--alert-red); stroke-width: 3; stroke-dasharray: 0; animation: none; }
+        @keyframes dash { to { stroke-dashoffset: 1000; } }
+
+        /* Nodes */
+        .node { position: absolute; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; width: 160px; box-shadow: 0 4px 6px rgba(0,0,0,0.4); z-index: 2; display: flex; flex-direction: column; gap: 8px; }
+        .node-header { display: flex; align-items: center; gap: 8px; }
+        .node-icon { width: 24px; height: 24px; background: var(--border); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; }
+        .node-info h4 { margin: 0; font-size: 13px; font-weight: 600; }
+        .node-info p { margin: 2px 0 0; font-size: 10px; color: var(--text-muted); }
+        .node-metrics { font-size: 11px; background: rgba(0,0,0,0.2); padding: 6px; border-radius: 4px; display: flex; justify-content: space-between; }
+        .node.alert { border-color: var(--alert-red); }
+        .node.alert .node-metrics { color: var(--alert-red); background: rgba(239, 68, 68, 0.1); }
+        .node.highlight { border-color: var(--ai-blue); box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2); }
+
+        /* Collaboration Thread (Humorphic Hub) */
+        .thread-container { width: 500px; background-color: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+        .thread-header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .thread-header h3 { margin: 0; font-size: 15px; }
+
+        .chat-history { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 28px; }
+
+        .message { display: flex; flex-direction: column; gap: 8px; }
+        .msg-header { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; }
+        
+        .participant { display: flex; align-items: center; gap: 8px; }
+        .participant.ai { color: var(--ai-blue); }
+        .participant.human { color: var(--human-green); }
+        
+        /* Primitive Tags */
+        .primitive-tag { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .tag-notice { background: rgba(255, 153, 0, 0.15); color: var(--aws-orange); border: 1px solid rgba(255,153,0,0.3); }
+        .tag-decide { background: rgba(99, 102, 241, 0.15); color: var(--ai-blue); border: 1px solid rgba(99,102,241,0.3); }
+        .tag-consent { background: rgba(16, 185, 129, 0.15); color: var(--human-green); border: 1px solid rgba(16,185,129,0.3); }
+        .tag-escalate { background: rgba(239, 68, 68, 0.15); color: var(--alert-red); border: 1px solid rgba(239,68,68,0.3); }
+
+        .msg-body { font-size: 14px; line-height: 1.5; color: var(--text-main); background: rgba(0,0,0,0.1); padding: 12px; border-radius: 0 8px 8px 8px; border-left: 2px solid transparent; }
+        .msg-body.ai-body { border-left-color: var(--ai-blue); }
+        .msg-body.human-body { border-left-color: var(--human-green); }
+
+        /* Agentic Action Cards */
+        .humorphic-card { margin-top: 4px; background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+        .card-header { background: rgba(99, 102, 241, 0.1); padding: 10px 14px; font-size: 12px; font-weight: 600; color: var(--ai-blue); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between;}
+        .card-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+        
+        .decision-row { display: flex; align-items: center; justify-content: space-between; padding: 8px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        .decision-row:hover { border-color: var(--ai-blue); }
+        .decision-row .details { font-size: 13px; }
+        .decision-row .impact { font-size: 11px; color: var(--text-muted); }
+
+        .btn { padding: 8px 16px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; transition: opacity 0.2s; }
+        .btn-primary { background: var(--ai-blue); color: #fff; width: 100%; }
+
+        .chat-input-area { padding: 20px; border-top: 1px solid var(--border); }
+        .chat-input-box { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+        .chat-input-box textarea { background: transparent; border: none; color: var(--text-main); resize: none; font-family: inherit; font-size: 14px; outline: none; width: 100%; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-icon active">W</div>
+    </div>
+
+    <div class="canvas-container">
+        <div class="canvas-header">
+            <h2>us-east-1 :: production-vpc</h2>
+            <div style="font-size: 12px; color: var(--text-muted);">Last Sync: Just now</div>
+        </div>
+        
+        <div class="architecture-graph">
+            <div class="boundary vpc-box"><span class="boundary-label">VPC (vpc-09a8b7)</span></div>
+            <div class="boundary public-subnet"><span class="boundary-label">Public Subnets</span></div>
+            <div class="boundary private-subnet"><span class="boundary-label">Private Subnets</span></div>
+
+            <svg class="edge-svg">
+                <path class="edge-path" d="M 370 50 L 190 50 L 190 180"></path>
+                <path class="edge-path alert-path" d="M 270 220 L 380 220"></path>
+                <path class="edge-path" d="M 460 280 L 460 380"></path>
+            </svg>
+
+            <div class="node" style="top: 20px; left: 350px;">
+                <div class="node-header"><div class="node-icon">IGW</div><div class="node-info"><h4>Internet Gateway</h4><p>igw-edge-main</p></div></div>
+            </div>
+
+            <div class="node" style="top: 180px; left: 110px;">
+                <div class="node-header"><div class="node-icon">ALB</div><div class="node-info"><h4>Load Balancer</h4><p>prod-api-alb</p></div></div>
+                <div class="node-metrics"><span>Req/s: 2.4k</span><span>5xx: 18%</span></div>
+            </div>
+
+            <div class="node alert highlight" style="top: 180px; left: 380px;">
+                <div class="node-header"><div class="node-icon">ECS</div><div class="node-info"><h4>Fargate Tasks</h4><p>checkout-svc</p></div></div>
+                <div class="node-metrics"><span>CPU: 99%</span><span>Tasks: 2/2</span></div>
+            </div>
+            
+            <div class="node" style="top: 380px; left: 380px;">
+                <div class="node-header"><div class="node-icon">RDS</div><div class="node-info"><h4>Aurora DB</h4><p>checkout-db</p></div></div>
+                <div class="node-metrics"><span>CPU: 42%</span><span>Conns: 312</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="thread-container">
+        <div class="thread-header">
+            <h3>Active Collaboration</h3>
+        </div>
+
+        <div class="chat-history">
+            
+            <div class="message">
+                <div class="msg-header">
+                    <div class="participant ai">AWS Agent (AI Teammate)</div>
+                    <span class="primitive-tag tag-notice">01 Notice</span>
+                </div>
+                <div class="msg-body ai-body">
+                    I've noticed a sudden 18% spike in 5xx errors on your `prod-api-alb` in the last 3 minutes. I analyzed the flow and the bottleneck is your Fargate `checkout-svc` (highlighted on canvas). CPU is pegged at 99%, but your standard Auto-Scaling cooldown policy is preventing new tasks from spinning up.
+                </div>
+            </div>
+
+            <div class="message">
+                <div class="msg-header">
+                    <div class="participant ai">AWS Agent (AI Teammate)</div>
+                    <span class="primitive-tag tag-decide">05 Decide / 09 Consent</span>
+                </div>
+                <div class="humorphic-card">
+                    <div class="card-header">
+                        <span>Proposed Mitigation Strategies</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="decision-row">
+                            <div>
+                                <div class="details"><strong>Option A: Force Scale to 6 Tasks</strong></div>
+                                <div class="impact">Safest. Solves immediate load. RDS has capacity.</div>
+                            </div>
+                            <input type="radio" name="decision" checked>
+                        </div>
+                        <div class="decision-row">
+                            <div>
+                                <div class="details"><strong>Option B: Apply WAF Rate Limiting</strong></div>
+                                <div class="impact">Throttles traffic. May impact legitimate buyers.</div>
+                            </div>
+                            <input type="radio" name="decision">
+                        </div>
+                        <button class="btn btn-primary">Approve & Execute Option A</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="message">
+                <div class="msg-header" style="color: var(--text-muted)">You</div>
+                <div class="msg-body">
+                    Actually, we just launched a massive flash sale. I need to make sure scaling to 6 tasks won't cause connection pool exhaustion on the Aurora DB later if traffic sustains. I'm not confident approving this yet.
+                </div>
+            </div>
+
+            <div class="message">
+                <div class="msg-header">
+                    <div class="participant human">Sarah (AWS Infrastructure Engineer)</div>
+                    <span class="primitive-tag tag-escalate">10 Escalate / 07 Coach</span>
+                </div>
+                <div class="msg-body human-body">
+                    Hi team, the Agent escalated this to me when it recognized you needed architectural validation for a high-stakes event. 
+                    <br><br>
+                    I'm looking at your Aurora cluster now. You're using an `r6g.large` instance, which safely handles ~1,500 connections. Scaling Fargate to 6 tasks will peak at ~900 connections. You are well within safety margins. 
+                    <br><br>
+                    <strong>For next time:</strong> I recommend we update your Terraform to implement RDS Proxy for this cluster. It pools connections automatically, so you'll never have to second-guess Fargate scaling during a flash sale again. I can draft that PR for you after we execute Option A.
+                </div>
+            </div>
+
+        </div>
+
+        <div class="chat-input-area">
+            <div class="chat-input-box">
+                <textarea rows="2" placeholder="Reply to Sarah and the AI..."></textarea>
+                <div style="display: flex; justify-content: space-between; align-items: center; color: var(--text-muted); font-size: 12px;">
+                    <span>You are collaborating in a shared workspace.</span>
+                    <button style="background: var(--aws-orange); color: #fff; border: none; padding: 6px 16px; border-radius: 4px; cursor: pointer;">Send</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
